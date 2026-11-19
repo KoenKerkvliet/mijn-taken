@@ -48,7 +48,7 @@ export function TaakDialoog({ open, opSluiten, taak, standaardLijst, standaardDa
     lijstToevoegen,
     omslagenVernieuwen,
   } = useTaken()
-  const { session } = useAuth()
+  const { session, standaardLijst: mijnStandaardLijst } = useAuth()
   const [titel, setTitel] = useState('')
   const [omschrijving, setOmschrijving] = useState('')
   const [datum, setDatum] = useState('')
@@ -86,15 +86,40 @@ export function TaakDialoog({ open, opSluiten, taak, standaardLijst, standaardDa
     [taak, titel, lijsten, labels],
   )
 
+  // De drie labels die je het vaakst gebruikt, als snelle knoppen op een
+  // telefoon. Uit het gebruik afgeleid in plaats van ingesteld: wat je vaak
+  // typt staat er vanzelf, en er is niets om bij te houden.
+  const vaakGebruikt = useMemo(() => {
+    const aantal = new Map<string, number>()
+    for (const t of alleTaken) for (const id of t.labelIds) aantal.set(id, (aantal.get(id) ?? 0) + 1)
+    return labels
+      .filter((lb) => aantal.has(lb.id))
+      .sort((a, b) => aantal.get(b.id)! - aantal.get(a.id)! || a.name.localeCompare(b.name))
+      .slice(0, 3)
+  }, [alleTaken, labels])
+
+  // Verwijst de standaardlijst naar een lijst die is verwijderd of opgeborgen,
+  // dan is de inbox de enige zinnige uitkomst. Via een ref gelezen: een lijst
+  // erbij maken terwijl het venster openstaat mag het formulier niet wissen.
+  const lijstenRef = useRef(lijsten)
+  lijstenRef.current = lijsten
+
   // Bij openen het formulier vullen met de taak (of met de standaarden van de
-  // pagina waar je vandaan komt).
+  // pagina waar je vandaan komt). Een pagina die zelf iets meegeeft - ook de
+  // inbox, als null - wint van de standaardlijst uit de instellingen.
   useEffect(() => {
     if (!open) return
+    const startLijst =
+      standaardLijst !== undefined
+        ? standaardLijst
+        : lijstenRef.current.some((l) => l.id === mijnStandaardLijst)
+          ? mijnStandaardLijst
+          : null
     setTitel(taak?.title ?? '')
     setOmschrijving(taak?.description ?? '')
     setDatum(taak?.due_date ?? standaardDatum ?? '')
     setPrioriteit(taak?.priority ?? 4)
-    setLijstId(taak?.list_id ?? standaardLijst ?? '')
+    setLijstId(taak?.list_id ?? startLijst ?? '')
     setGekozenLabels(taak?.labelIds ?? [])
     setNieuweSub('')
     setDuurTekst(taak?.duration_minutes ? toonDuur(taak.duration_minutes) : '')
@@ -107,7 +132,7 @@ export function TaakDialoog({ open, opSluiten, taak, standaardLijst, standaardDa
     // details te zien.
     setMeerOpen(Boolean(taak))
     setBezig(false)
-  }, [open, taak, standaardLijst, standaardDatum])
+  }, [open, taak, standaardLijst, standaardDatum, mijnStandaardLijst])
 
   // Een omschrijving van tien regels in een venstertje van twee is niet te
   // lezen. Het veld groeit daarom mee met wat erin staat, tot het bijna een
@@ -402,6 +427,48 @@ export function TaakDialoog({ open, opSluiten, taak, standaardLijst, standaardDa
                 >
                   Lijst "{naam}" maken
                 </button>
+              ))}
+            </div>
+          )}
+
+          {/* Alleen op een telefoon, bij een nieuwe taak: typen is daar het
+              duurste. Dezelfde velden als onder "Meer opties", dus wat je hier
+              aantikt staat daar ook aan. Een datum of prioriteit die al in de
+              titel staat heeft geen knop nodig. */}
+          {!taak && (
+            <div className="mt-3 flex flex-wrap gap-2 sm:hidden">
+              {!datumVast && (
+                <>
+                  <Snelknop
+                    label="Vandaag"
+                    aan={datum === vandaag()}
+                    opKlik={() => setDatum(datum === vandaag() ? '' : vandaag())}
+                  />
+                  <Snelknop
+                    label="Morgen"
+                    aan={datum === overDagen(1)}
+                    opKlik={() => setDatum(datum === overDagen(1) ? '' : overDagen(1))}
+                  />
+                </>
+              )}
+              {!prioriteitVast &&
+                PRIORITEITEN.filter((p) => p.waarde <= 3).map((p) => (
+                  <Snelknop
+                    key={p.waarde}
+                    label={`P${p.waarde}`}
+                    aan={prioriteit === p.waarde}
+                    kleur={p.kleur}
+                    opKlik={() => setPrioriteit(prioriteit === p.waarde ? 4 : p.waarde)}
+                  />
+                ))}
+              {vaakGebruikt.map((lb) => (
+                <Snelknop
+                  key={lb.id}
+                  label={`#${lb.name}`}
+                  aan={gekozenLabels.includes(lb.id) || gelezen.labels.some((t) => t.id === lb.id)}
+                  kleur={lb.color}
+                  opKlik={() => labelWisselen(lb.id)}
+                />
               ))}
             </div>
           )}
@@ -747,6 +814,36 @@ function kleurVan(waarde: Priority): string {
 
 function naamVan(waarde: Priority): string {
   return PRIORITEITEN.find((p) => p.waarde === waarde)?.naam ?? ''
+}
+
+/** Aan/uit-knop in de snelle rij: een tik zet hem aan, nog een tik weer uit.
+ *  Ruim genoeg voor een duim, anders raak je er per ongeluk de buurman. */
+function Snelknop({
+  label,
+  aan,
+  kleur,
+  opKlik,
+}: {
+  label: string
+  aan: boolean
+  kleur?: string
+  opKlik: () => void
+}) {
+  const verf = kleur ?? 'var(--color-brand)'
+  return (
+    <button
+      type="button"
+      onClick={opKlik}
+      aria-pressed={aan}
+      className={[
+        'min-h-10 rounded-full border px-4 text-sm font-medium transition active:scale-95',
+        aan ? 'border-transparent text-white' : 'border-line text-ink-soft',
+      ].join(' ')}
+      style={aan ? { background: verf } : undefined}
+    >
+      {label}
+    </button>
+  )
 }
 
 function SnelleDatum({ label, opKlik }: { label: string; opKlik: () => void }) {

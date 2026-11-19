@@ -10,10 +10,13 @@ interface AuthState {
   naam: string
   /** Hoeveel taken je op een dag af wilt hebben. 0 is: geen doel. */
   dagdoel: number
+  /** De lijst waar een nieuwe taak in komt als je er geen kiest. null is de inbox. */
+  standaardLijst: string | null
   inloggen: (email: string, wachtwoord: string) => Promise<void>
   uitloggen: () => Promise<void>
   naamOpslaan: (naam: string) => Promise<void>
   dagdoelOpslaan: (aantal: number) => Promise<void>
+  standaardLijstOpslaan: (lijstId: string | null) => Promise<void>
   wachtwoordWijzigen: (huidig: string, nieuw: string) => Promise<void>
 }
 
@@ -63,6 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error
   }
 
+  /** Ook in user_metadata, zodat de keuze op je telefoon en computer gelijk is.
+   *  Een lege tekst is: geen standaardlijst, dus de inbox. */
+  async function standaardLijstOpslaan(lijstId: string | null) {
+    const { error } = await supabase.auth.updateUser({ data: { standaard_lijst: lijstId ?? '' } })
+    if (error) throw error
+  }
+
   /** Eerst opnieuw inloggen met het huidige wachtwoord. Supabase vraagt er
    *  niet om, maar zonder die controle kan iedereen die even bij een open
    *  laptop komt het wachtwoord veranderen. */
@@ -89,6 +99,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // een prestatie hoeft te zijn; wie het anders wil, zet het om.
   const dagdoel = typeof bewaardDoel === 'number' ? bewaardDoel : 5
 
+  const bewaardeLijst = session?.user.user_metadata?.standaard_lijst
+  const standaardLijst = typeof bewaardeLijst === 'string' && bewaardeLijst ? bewaardeLijst : null
+
   return (
     <AuthContext.Provider
       value={{
@@ -96,10 +109,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         bezigMetLaden,
         naam,
         dagdoel,
+        standaardLijst,
         inloggen,
         uitloggen,
         naamOpslaan,
         dagdoelOpslaan,
+        standaardLijstOpslaan,
         wachtwoordWijzigen,
       }}
     >

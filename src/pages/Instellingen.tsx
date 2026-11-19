@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAuth } from '../auth/AuthProvider'
+import { useTaken } from '../data/TakenProvider'
 import { Paginakop } from '../components/Layout'
 import { bewaarThema, leesThema, THEMAS, type Thema } from '../lib/thema'
 import {
@@ -108,6 +109,8 @@ function Algemeen() {
 
   return (
     <div className="space-y-6">
+      <Standaardlijst />
+
       <Kaart titel="Naam" uitleg="Zo sta je bovenaan in de zijbalk.">
         <form onSubmit={naamOpslaanKlik} className="flex flex-wrap items-center gap-2">
           <input
@@ -166,6 +169,48 @@ function Algemeen() {
         <Regel melding={wwMelding} />
       </Kaart>
     </div>
+  )
+}
+
+/** Waar een nieuwe taak landt als je er geen lijst bij typt. Bewaard bij je
+ *  account, dus op je telefoon hetzelfde als op je computer. */
+function Standaardlijst() {
+  const { standaardLijst, standaardLijstOpslaan } = useAuth()
+  const { lijsten } = useTaken()
+  const [melding, setMelding] = useState<Melding>(null)
+
+  // Is de lijst opgeborgen of weg, dan werkt de inbox al; dat tonen we ook zo.
+  const huidig = lijsten.some((l) => l.id === standaardLijst) ? standaardLijst : null
+
+  async function kies(id: string) {
+    setMelding(null)
+    try {
+      await standaardLijstOpslaan(id || null)
+    } catch (fout) {
+      setMelding({ soort: 'fout', tekst: tekstVan(fout) })
+    }
+  }
+
+  return (
+    <Kaart
+      titel="Standaardlijst"
+      uitleg="Hierin komt een nieuwe taak als je er geen lijst bij typt. Zonder standaardlijst komt hij in de inbox."
+    >
+      <select
+        value={huidig ?? ''}
+        onChange={(e) => void kies(e.target.value)}
+        aria-label="Standaardlijst"
+        className={VELD + ' w-full'}
+      >
+        <option value="">Inbox (geen standaardlijst)</option>
+        {lijsten.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+      <Regel melding={melding} />
+    </Kaart>
   )
 }
 

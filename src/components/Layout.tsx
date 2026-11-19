@@ -130,7 +130,7 @@ export function Layout() {
         open={dialoogOpen}
         opSluiten={() => setDialoogOpen(false)}
         taak={bewerkTaak}
-        standaardLijst={standaarden.lijstId ?? null}
+        standaardLijst={standaarden.lijstId}
         standaardDatum={standaarden.datum ?? null}
       />
     </div>
